@@ -1,0 +1,46 @@
+# Week 2: UART driver with RX interrupt and ring buffer (STM32F103C8 Blue Pill)
+
+Bare-metal C, no HAL. Simulated in Wokwi (VS Code + PlatformIO, CMSIS for startup only).
+
+## Pins
+| Signal | Pin | Config |
+|---|---|---|
+| TX | PA9 | AF push-pull, 50 MHz (CNF=10, MODE=11) |
+| RX | PA10 | Input floating (CNF=01, MODE=00) |
+
+## Baud rate
+BRR = PCLK2 / baud = 72,000,000 / 115,200 = 625 (0% error). USART1 is on APB2.
+
+## Register table
+| Register | Address | Bit(s) | Value | Why |
+|---|---|---|---|---|
+| RCC_APB2ENR | 0x40021018 | 2 (IOPAEN) | 1 | Clock for GPIOA |
+| RCC_APB2ENR | 0x40021018 | 14 (USART1EN) | 1 | Clock for USART1 |
+| GPIOA_CRH | 0x40010804 | 7:4 | 0xB | PA9 AF push-pull 50 MHz |
+| GPIOA_CRH | 0x40010804 | 11:8 | 0x4 | PA10 input floating |
+| USART1_BRR | 0x40013808 | all | 625 | 115200 baud |
+| USART1_CR1 | 0x4001380C | 13 (UE) | 1 | USART enable |
+| USART1_CR1 | 0x4001380C | 3 (TE) | 1 | Transmitter enable |
+| USART1_CR1 | 0x4001380C | 2 (RE) | 1 | Receiver enable |
+| USART1_CR1 | 0x4001380C | 5 (RXNEIE) | 1 | RX interrupt enable |
+| USART1_SR | 0x40013800 | 7 (TXE) | read | Wait before sending |
+| USART1_SR | 0x40013800 | 5 (RXNE) | read | Data received |
+| USART1_SR | 0x40013800 | 3 (ORE) | read | Overrun check |
+| USART1_DR | 0x40013804 | 7:0 | read/write | Data byte |
+| NVIC_ISER1 | 0xE000E104 | 5 | 1 | Enable USART1 interrupt (IRQ 37) |
+
+## Design
+- Blocking: uart_putc, uart_puts, uart_getc. printf retargeted via _write.
+- Interrupt: USART1_IRQHandler reads DR (clears RXNE) and writes to the ring buffer.
+- Ring buffer: size [ ] bytes, head written by ISR, tail read by main. Empty: head == tail. Full: (head+1) % size == tail.
+
+## Testing
+Typing into the Wokwi terminal did not work, so the receive path was tested
+with a loopback (PA9 wired to PA10 in diagram.json). Sent "[ ]", received
+"[ ]" through the ring buffer. Result: [PASS/FAIL].
+
+## Proof
+- Screenshot: terminal output (name the file here)
+
+## Files
+main.c, diagram.json, wokwi.toml, platformio.ini
